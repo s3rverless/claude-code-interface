@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "deny": [
+      "WebFetch",
+      "WebSearch"
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "~/.claude-local/statusline.sh",
+    "refreshInterval": 2
+  },
+  "skipWebFetchPreflight": true,
+  "autoUpdates": false
+}

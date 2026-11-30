@@ -1,0 +1,56 @@
+#!/bin/bash
+# claude-local — Claude Code's interface running on a local Ollama model.
+# Private by construction: a macOS sandbox blocks every outbound connection
+# except localhost, for Claude Code and every command it runs.
+# Uses its own profile (~/.claude-local): separate history, memory, settings;
+# your main ~/.claude (hooks, MCP connectors, Nexus) is never loaded.
+#
+#   claude-local              start a new conversation
+#   claude-local -c           continue the last conversation
+#   claude-local -r           pick a past conversation to resume
+#   CLAUDE_LOCAL_MODEL=gemma4:12b claude-local    try a different local model
+set -euo pipefail
+
+MODEL="${CLAUDE_LOCAL_MODEL:-qwen3.5-local:9b}"
+OLLAMA="http://127.0.0.1:11434"
+
+export CLAUDE_CONFIG_DIR="$HOME/.claude-local"
+
+# Route every model call to Ollama on this Mac.
+export ANTHROPIC_BASE_URL="$OLLAMA"
+export ANTHROPIC_AUTH_TOKEN="ollama"
+export ANTHROPIC_API_KEY=""
+export ANTHROPIC_MODEL="$MODEL"
+export ANTHROPIC_DEFAULT_OPUS_MODEL="$MODEL"
+export ANTHROPIC_DEFAULT_SONNET_MODEL="$MODEL"
+export ANTHROPIC_DEFAULT_HAIKU_MODEL="$MODEL"
+export CLAUDE_CODE_SUBAGENT_MODEL="$MODEL"
+export CLAUDE_CODE_AUTO_COMPACT_WINDOW=131072   # matches num_ctx in the Modelfile
+
+# Belt and braces: switch off everything non-essential (the sandbox blocks it anyway).
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+export DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 DO_NOT_TRACK=1
+export DISABLE_AUTOUPDATER=1 DISABLE_FEEDBACK_COMMAND=1 DISABLE_BUG_COMMAND=1
+export CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1
+export CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1 DISABLE_GROWTHBOOK=1
+export CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1
+export ENABLE_CLAUDEAI_MCP_SERVERS=false
+
+if ! curl -sf -m 15 --retry 2 "$OLLAMA/api/version" >/dev/null; then
+  echo "Ollama isn't running. Start it with:  brew services start ollama" >&2
+  exit 1
+fi
+if ! curl -sf -m 15 "$OLLAMA/api/show" -d "{\"model\":\"$MODEL\"}" >/dev/null; then
+  echo "Model '$MODEL' isn't installed. See: ollama list" >&2
+  exit 1
+fi
+
+# Claude Code's native installer puts it in ~/.local/bin; fall back to PATH (brew/npm).
+CLAUDE_BIN="${CLAUDE_LOCAL_BIN:-$HOME/.local/bin/claude}"
+[ -x "$CLAUDE_BIN" ] || CLAUDE_BIN="$(command -v claude || true)"
+if [ -z "$CLAUDE_BIN" ]; then
+  echo "Claude Code isn't installed. See https://docs.claude.com/en/docs/claude-code" >&2
+  exit 1
+fi
+
+exec sandbox-exec -f "$CLAUDE_CONFIG_DIR/no-internet.sb" "$CLAUDE_BIN" "$@"
