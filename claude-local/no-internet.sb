@@ -1,0 +1,7 @@
+;; macOS sandbox for claude-local: blocks ALL outbound network except this Mac.
+;; Applies to Claude Code and everything it launches (bash, python, curl, git...).
+(version 1)
+(allow default)
+(deny network-outbound)
+(allow network-outbound (remote ip "localhost:*"))   ; Ollama + local dev servers
+(allow network-outbound (remote unix-socket))         ; local IPC only
